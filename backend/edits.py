@@ -3,9 +3,17 @@ from threading import Lock
 
 from backend.errors import AgentError
 from backend.storage import load_proposal, mark_proposal_applied
-from backend.proposal_files import write_proposal_change
+from backend.proposal_files import inspect_proposal_file, write_proposal_change
 
 _apply_lock = Lock()
+
+# 只展示核对状态，不回显文件正文或备份路径。
+_CONTENT_STATUS = {
+    "original": "当前文件仍是原版。",
+    "matches_proposal": "当前文件内容与提案结果一致。",
+    "changed": "当前文件有其他变化。",
+    "unknown": "无法确认当前文件内容。",
+}
 
 
 def apply_proposal(
@@ -36,8 +44,9 @@ def apply_proposal(
         except OSError:
             raise AgentError(
                 "proposal_write_uncertain",
-                "文件操作未正常完成，不能确认目标是否已修改；"
-                "请检查文件和备份，不要直接重试",
+                "文件操作未正常完成。核对结果："
+                + _CONTENT_STATUS[inspect_proposal_file(proposal)]
+                + "请检查文件和备份，不要直接重试。",
                 status_code=500,
             ) from None
 
@@ -53,8 +62,9 @@ def apply_proposal(
         if not recorded:
             raise AgentError(
                 "proposal_record_failed",
-                "文件已修改，但提案状态未能确认保存；"
-                "请检查文件、数据库和备份，不要直接重试",
+                "提案状态未能确认保存。核对结果："
+                + _CONTENT_STATUS[inspect_proposal_file(proposal)]
+                + "请检查文件、数据库和备份，不要直接重试。",
                 status_code=500,
             ) from None
 
@@ -62,3 +72,20 @@ def apply_proposal(
             "proposal_id": proposal_id,
             "status": "applied",
         }
+
+def inspect_saved_proposal(conversation_id: str, proposal_id: str) -> dict[str, str]:
+    with _apply_lock:
+        proposal = load_proposal(conversation_id, proposal_id)
+
+        if proposal is None:
+            raise AgentError(
+                "proposal_not_found",
+                "没有找到属于该会话的提案",
+                status_code=404,
+            )
+
+        else:
+            return{
+                'status': proposal["status"],
+                "content_status": inspect_proposal_file(proposal)
+            }

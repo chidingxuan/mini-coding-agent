@@ -60,6 +60,9 @@ function setBusy(value) {
   document.querySelectorAll("[data-apply-proposal]").forEach((button) => {
     button.disabled = value || button.dataset.finished === "true";
   });
+  document.querySelectorAll("[data-inspect-proposal]").forEach((button) => {
+    button.disabled = value;
+  });
   sendLabel.textContent = value ? "等待中" : "发送";
   updateComposer();
 }
@@ -283,10 +286,10 @@ function renderProposals(container, proposals) {
     const notice = document.createElement("p");
     notice.className = "proposal-notice";
     const applied = proposal.status === "applied";
-    const eligible = proposal.path === "workspace/demo.py" &&
+    const canInspect = proposal.path === "workspace/demo.py" &&
       /^[a-f0-9]{32}$/.test(proposal.id) &&
-      typeof proposal.before_sha256 === "string" && /^[a-f0-9]{64}$/.test(proposal.before_sha256) &&
-      (proposal.status === undefined || proposal.status === "pending");
+      typeof proposal.before_sha256 === "string" && /^[a-f0-9]{64}$/.test(proposal.before_sha256);
+    const eligible = canInspect && (proposal.status === undefined || proposal.status === "pending");
     if (applied) {
       title.textContent = "修改提案 · 已应用";
       notice.textContent = "后端记录该提案已应用，原内容已备份，不可重复应用。以下差异是历史记录，不代表当前文件内容。";
@@ -302,6 +305,8 @@ function renderProposals(container, proposals) {
     code.textContent = proposal.diff;
     pre.append(code);
     card.append(title, path, notice, pre);
+    const actions = document.createElement("div");
+    actions.className = "proposal-actions";
     if (eligible) {
       const button = document.createElement("button");
       button.type = "button";
@@ -316,7 +321,25 @@ function renderProposals(container, proposals) {
         applyDialog.returnValue = "cancel";
         applyDialog.showModal();
       });
-      card.append(button);
+      actions.append(button);
+    }
+    if (canInspect) {
+      const session = conversationId;
+      const result = document.createElement("p");
+      result.className = "proposal-notice";
+      result.setAttribute("role", "status");
+      const inspectButton = document.createElement("button");
+      inspectButton.type = "button";
+      inspectButton.className = "secondary-button";
+      inspectButton.dataset.inspectProposal = proposal.id;
+      inspectButton.textContent = "核对文件";
+      inspectButton.disabled = busy;
+      inspectButton.addEventListener("click", () => {
+        if (busy || pendingApplication || session !== conversationId) return;
+        void inspectProposal(proposal.id, session, result);
+      });
+      actions.append(inspectButton);
+      card.append(actions, result);
     }
     container.append(card);
   }
@@ -340,8 +363,13 @@ async function applyProposal({ proposal, button, notice, title, session }) {
       body: JSON.stringify({ conversation_id: session, confirmed: true }),
     });
     if (!response.ok) {
-      let code;
-      try { code = (await response.json())?.detail?.code; } catch { /* 不回显未知异常正文。 */ }
+      let detail;
+      try { detail = (await response.json())?.detail; } catch { /* 不回显未知异常正文。 */ }
+      const code = detail?.code;
+      if ((code === "proposal_write_uncertain" || code === "proposal_record_failed")
+          && typeof detail.message === "string" && detail.message) {
+        throw new Error(detail.message);
+      }
       const errors = {
         untrusted_origin: "请求来源被拒绝，请从本项目的本地网页操作。",
         proposal_not_found: "没有找到属于当前会话的提案，请核对历史记录。",
@@ -373,6 +401,40 @@ async function applyProposal({ proposal, button, notice, title, session }) {
     button.dataset.finished = "true";
     setBusy(false);
     scrollToLatest();
+  }
+}
+
+async function inspectProposal(proposalId, session, result) {
+  const statuses = { pending: "待应用", applied: "已应用" };
+  const contents = {
+    original: "当前文件仍是原版。",
+    matches_proposal: "当前文件内容与提案结果一致。",
+    changed: "当前文件有其他变化。",
+    unknown: "无法确认当前文件内容。",
+  };
+
+  setBusy(true);
+  result.textContent = "正在核对文件…";
+  try {
+    const response = await fetch(`/proposals/${encodeURIComponent(proposalId)}/inspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversation_id: session }),
+    });
+    if (!response.ok) {
+      result.textContent = `核对请求失败（HTTP ${response.status}）。`;
+      return;
+    }
+    const data = await response.json();
+    if (!data || !Object.hasOwn(statuses, data.status) || !Object.hasOwn(contents, data.content_status)) {
+      result.textContent = "核对结果格式不正确。";
+      return;
+    }
+    result.textContent = `数据库状态：${statuses[data.status]}。磁盘核对：${contents[data.content_status]}`;
+  } catch (error) {
+    result.textContent = error instanceof SyntaxError ? "核对结果格式不正确。" : "连接失败，请检查本地服务。";
+  } finally {
+    setBusy(false);
   }
 }
 

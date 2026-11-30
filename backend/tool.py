@@ -3,7 +3,7 @@
 import json
 
 from backend.errors import AgentError
-from backend.file_access import read_file, list_files, search_code, read_lines, list_workspace_files
+from backend.file_access import read_file, list_files, search_code, read_lines, list_workspace_files, read_workspace_file, read_workspace_lines, search_workspace_code
 from backend.proposal_files import preview_edit, create_proposal
 from backend.tool_schemas import TOOLS
 
@@ -17,7 +17,8 @@ def execute_tool(name: str,
     # 返回：工具结果str，列表和提案会编码成JSON字符串；不支持的工具或不合格参数抛AgentError。
     # 副作用：create_proposal成功时向传入列表append提案；这里不保存数据库，也不执行确认写入。
     if not isinstance(name, str) or name not in {
-        "read_file", "list_files", "search_code", "read_lines", "preview_edit", "create_proposal", "list_workspace_files"
+        "read_file", "list_files", "search_code", "read_lines", "preview_edit", "create_proposal", "list_workspace_files",
+        "read_workspace_file", "read_workspace_lines", "search_workspace_code",
     }:
         raise AgentError("tool_rejected", "不支持这个工具")
 
@@ -47,14 +48,24 @@ def execute_tool(name: str,
 
         return json.dumps(list_workspace_files(), ensure_ascii=False)
 
-    if name == "search_code":
+    if name == "read_workspace_file":
+        if set(args) != {"path"} or not isinstance(args["path"], str):
+            raise AgentError(
+                "invalid_tool_arguments",
+                "read_workspace_file必须且只能提供字符串path",
+            )
+
+        return read_workspace_file(args["path"])
+
+    if name in {"search_code", "search_workspace_code"}:
         if set(args) != {"query"} or not isinstance(args["query"], str):
             raise AgentError(
                 "invalid_tool_arguments",
-                "search_code必须且只能提供字符串query",
+                f"{name}必须且只能提供字符串query",
             )
 
-        return json.dumps(search_code(args["query"]), ensure_ascii=False)
+        search = search_workspace_code if name == "search_workspace_code" else search_code
+        return json.dumps(search(args["query"]), ensure_ascii=False)
 
     if name == "read_lines":
         if set(args) != {"path", "start_line", "end_line"}:
@@ -68,6 +79,15 @@ def execute_tool(name: str,
             args["start_line"],
             args["end_line"],
         )
+
+    if name == "read_workspace_lines":
+        if set(args) != {"path", "start_line", "end_line"}:
+            raise AgentError(
+                "invalid_tool_arguments",
+                "read_workspace_lines必须且只能提供path、start_line、end_line",
+            )
+
+        return read_workspace_lines(args["path"], args["start_line"], args["end_line"])
 
     if name == "create_proposal":
         if edit_proposals is None:

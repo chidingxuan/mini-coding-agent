@@ -181,4 +181,63 @@ TOOLS = [#把所有工具的介绍都放在这个list里
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_workspace_file",
+            "description": (
+                "Read the UTF-8 contents of a workspace file, up to 20000 bytes. "
+                "Use list_workspace_files first, and pass a returned path as-is, for example demo.py."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                },
+                "required": ["path"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_workspace_lines",
+            "description": (
+                "Read up to 80 lines of a UTF-8 workspace file and return their original line numbers. "
+                "Use a path returned by list_workspace_files, such as demo.py. "
+                "Line numbers start at 1 and both endpoints are inclusive."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "start_line": {"type": "integer", "minimum": 1},
+                    "end_line": {"type": "integer", "minimum": 1},
+                },
+                "required": ["path", "start_line", "end_line"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_workspace_code",
+            "description": (
+                "Search readable workspace files for a case-sensitive literal keyword. "
+                "Return up to 20 hits with workspace-relative path, 1-based line number, "
+                "and up to 300 characters of line text. "
+                "Pass the returned path and line number to read_workspace_lines for context."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+    },
 ]

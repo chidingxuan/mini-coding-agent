@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, StrictBool, field_validator
 
 from backend.llm import ask_agent
 from backend.errors import AgentError
-from backend.edits import apply_proposal
+from backend.edits import apply_proposal, inspect_saved_proposal
 from backend.storage import (
     init_db, load_history, save_turn, list_conversations,
     load_messages, load_proposals,
@@ -37,12 +37,9 @@ def index():
     # 返回：指向前端index.html的FileResponse响应对象；不调用模型、不返回源代码或密钥。
     return FileResponse(FRONTEND_DIR / "index.html")
 
-
-
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     conversation_id: str = Field(min_length=1, max_length=100)
-
 
 @app.post("/chat")
 def chat(body: ChatRequest):
@@ -173,3 +170,29 @@ def confirm_proposal(
                 "message": str(error),
             },
         ) from None
+
+class InspectProposalRequest(BaseModel):
+    conversation_id: str = Field(min_length=1, max_length=100)
+
+@app.post("/proposals/{proposal_id}/inspect")
+def inspect_proposal(
+    proposal_id: str,
+    body: InspectProposalRequest,
+    request: Request,
+):
+
+    require_local_origin(request)
+
+    try:
+        return inspect_saved_proposal(
+            conversation_id = body.conversation_id,
+            proposal_id= proposal_id
+        )
+    except AgentError as error:
+        raise HTTPException(
+            status_code = error.status_code,
+            detail={
+                "code": error.code,
+                "message": str(error),
+            }
+        )from None

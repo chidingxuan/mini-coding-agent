@@ -1,5 +1,6 @@
 """文件访问范围、路径检查和只读操作。"""
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from backend.errors import AgentError
@@ -83,16 +84,24 @@ def list_files() -> list[str]: #列出所有文件
 def search_code(query: str) -> list[dict[str, str | int]]: #查找文件里有没有该关键词
     # 输入：query为非空关键词str，区分大小写，按字面匹配，不是语义检索。
     # 返回：最多20条命中字典列表，每条含path、line（从1开始）、text（最多300字符）；只读白名单文件。
+    return _search_files(query, list_files, read_file)
+
+
+def _search_files(
+    query: str,
+    list_paths: Callable[[], list[str]],
+    read_content: Callable[[str], str],
+) -> list[dict[str, str | int]]:
     if not isinstance(query, str) or not query.strip():
         raise AgentError("invalid_tool_arguments", "query必须是非空字符串")
 
     query = query.strip()
     hits = []
 
-    for path in list_files():
-        content = read_file(path)
+    for path in list_paths():
+        content = read_content(path)
 
-        for line_number, line in enumerate(content.splitlines(), start=1):
+        for line_number, line in enumerate(content.splitlines(), start=1):# 循环得到文件这一行的内容和这一行的行号
             if query in line:
                 hits.append({
                     "path": path,
@@ -216,3 +225,51 @@ def resolve_workspace_file(path: str) -> Path:#根据文件名返回出这个文
         raise AgentError("tool_failed", "无法访问工作区目标文件") from None
 
     return target
+
+def read_workspace_file(path: str) -> str: #通过文件名返回文件内容
+    # 输入：工作区相对路径，例如 "demo.py"。
+    # 返回：UTF-8 正文。路径不允许、文件过大或读取失败时抛出 AgentError。
+    target = resolve_workspace_file(path)
+    max_bytes = 20_000
+
+    try:
+        with target.open("rb") as file:
+            raw = file.read(max_bytes + 1)
+
+        if len(raw) > max_bytes:
+            raise AgentError("tool_rejected", "文件超过20000字节，暂不支持读取")
+
+        return raw.decode("utf-8")
+    except (OSError, UnicodeError):
+        raise AgentError(
+            "tool_failed", "文件读取失败，请检查文件权限和UTF-8编码"
+        ) from None
+
+def read_workspace_lines(path: str, start_line: int, end_line: int) -> str:
+    # 输入：工作区相对路径和从 1 开始的起止行号，包含结束行。
+    # 返回：带原始行号的文本，每次最多读取 80 行。
+    if type(start_line) is not int or type(end_line) is not int:
+        raise AgentError("invalid_tool_arguments", "起止行号必须是整数")
+
+    if not 1 <= start_line <= end_line:
+        raise AgentError("invalid_tool_arguments", "行号必须从1开始，结束行不能小于开始行")
+
+    if end_line - start_line + 1 > 80:
+        raise AgentError("tool_rejected", "一次最多读取80行")
+
+    lines = read_workspace_file(path).splitlines()
+
+    if start_line > len(lines):
+        raise AgentError("invalid_tool_arguments", "开始行超过文件总行数")
+
+    selected = lines[start_line - 1:end_line]
+
+    return "\n".join(
+        f"{number}: {line}"
+        for number, line in enumerate(selected, start=start_line)
+    )
+
+
+def search_workspace_code(query: str) -> list[dict[str, str | int]]:
+    """Search readable workspace files for a case-sensitive literal keyword."""
+    return _search_files(query, list_workspace_files, read_workspace_file)

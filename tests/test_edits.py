@@ -34,7 +34,7 @@ def test_dispatch_and_schema_keep_scope(pending):
     assert tool.execute_tool("read_file", '{"path":"workspace/demo.py"}') == "value = 1\n"
     assert {entry["function"]["name"] for entry in TOOLS} == {
         "read_file", "list_files", "search_code", "read_lines", "preview_edit", "create_proposal",
-        "list_workspace_files",
+        "list_workspace_files", "read_workspace_file", "read_workspace_lines", "search_workspace_code",
     }
     assert file_access.CONFIRMABLE_FILES == {"workspace/demo.py"}
     assert file_access.READABLE_FILES == {
@@ -76,6 +76,7 @@ def test_record_failure_keeps_backup_and_reports_changed_file(pending, monkeypat
     with pytest.raises(AgentError) as caught:
         edits.apply_proposal("one", identifier)
     assert caught.value.code == "proposal_record_failed"
+    assert "当前文件内容与提案结果一致" in str(caught.value)
     assert target.read_bytes() == b"value = 2\r\n"
     assert storage.load_proposal("one", identifier)["status"] == "pending"
     backups = list((file_access.PROJECT_DIR / "runtime" / "edit_backups").glob("*.before"))

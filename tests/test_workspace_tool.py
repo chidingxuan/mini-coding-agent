@@ -57,3 +57,36 @@ def test_dispatch_preserves_file_count_limit(workspace):
     with pytest.raises(AgentError) as caught:
         tool.execute_tool("list_workspace_files", "{}")
     assert caught.value.code == "tool_rejected"
+
+
+def test_search_hits_can_be_read_by_line_across_files(workspace):
+    definition = "def calculate_discount(subtotal: int) -> int:"
+    call = "    return subtotal - calculate_discount(subtotal)"
+    (workspace / "pricing.py").write_text(
+        definition + "\n    return subtotal // 4 if subtotal >= 200 else 0\n",
+        encoding="utf-8",
+    )
+    (workspace / "checkout.py").write_text(
+        "from pricing import calculate_discount\n\n\n"
+        "def checkout_total(subtotal: int) -> int:\n" + call + "\n",
+        encoding="utf-8",
+    )
+
+    hits = json.loads(tool.execute_tool(
+        "search_workspace_code", '{"query":"calculate_discount"}'
+    ))
+    assert hits == [
+        {"path": "checkout.py", "line": 1, "text": "from pricing import calculate_discount"},
+        {"path": "checkout.py", "line": 5, "text": call},
+        {"path": "pricing.py", "line": 1, "text": definition},
+    ]
+
+    for hit in hits:
+        arguments = json.dumps({
+            "path": hit["path"],
+            "start_line": hit["line"],
+            "end_line": hit["line"],
+        })
+        assert tool.execute_tool("read_workspace_lines", arguments) == (
+            f'{hit["line"]}: {hit["text"]}'
+        )

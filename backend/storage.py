@@ -194,6 +194,29 @@ def load_proposal(
 
     return dict(row) if row is not None else None
 
+
+
+def record_proposal_backup(
+    conversation_id: str,
+    proposal_id: str,
+    backup_path: str,
+) -> bool:
+    """登记待应用提案的备份路径，返回是否更新了一条记录。"""
+    with closing(sqlite3.connect(DB_PATH)) as connection:
+        with connection:
+            cursor = connection.execute(
+                """
+                UPDATE proposal_drafts
+                SET backup_path = ?
+                WHERE conversation_id = ?
+                  AND id = ?
+                  AND status = 'pending'
+                """,
+                (backup_path, conversation_id, proposal_id),
+            )
+
+        return cursor.rowcount == 1
+
 def mark_proposal_applied( #标记已经使用的提案
     conversation_id: str,
     proposal_id: str,

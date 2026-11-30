@@ -18,7 +18,6 @@ def preview_edit(path: str, old_text: str, new_text: str) -> str:#预览更改�
     # 返回：unified diff字符串，包含文件标签、上下文和增删行；只读原文件，不保存提案、不修改或执行代码。
     return _build_edit_diff(path, read_file(path), old_text, new_text)
 
-
 def _build_edit_diff(path: str, source: str, old_text: str, new_text: str) -> str:
     """仅根据已读取的正文构造差异，不再次读取文件。"""
     # 输入：path仅作差异文件标签；source为已读完整正文str，old_text/new_text为替换前后文本str。
@@ -59,7 +58,6 @@ def _build_edit_diff(path: str, source: str, old_text: str, new_text: str) -> st
         for line in diff
     )
 
-
 def create_proposal(path: str, old_text: str, new_text: str) -> dict:
     # 输入：path为项目相对路径str，old_text/new_text为替换前后正文str。
     # 返回：dict，含id/path/old_text/new_text/diff；演练目标额外含同一次快照的before_sha256，不含数据库状态。
@@ -81,7 +79,6 @@ def create_proposal(path: str, old_text: str, new_text: str) -> dict:
     if snapshot is not None:
         proposal["before_sha256"] = snapshot["before_sha256"]
     return proposal
-
 
 def read_confirmable_snapshot(path: str) -> dict[str, str]: #检查文件并生成文件指纹
     # 输入：path为确认范围内的项目相对路径str，目前仅'workspace/demo.py'。
@@ -106,7 +103,6 @@ def read_confirmable_snapshot(path: str) -> dict[str, str]: #检查文件并生�
         "content": content,
         "before_sha256": sha256(raw).hexdigest(),
     }
-
 
 def check_proposal_version(proposal: dict) -> dict[str, str]:#检查指纹是否正确
     # 输入：proposal为数据库读取的提案dict，需含path、status='pending'及生成时保存的before_sha256。
@@ -137,7 +133,6 @@ def check_proposal_version(proposal: dict) -> dict[str, str]:#检查指纹是否
         )
 
     return snapshot
-
 
 def prepare_proposal_change(proposal: dict) -> dict[str, str]:#生成修改后的文件
     # 输入：proposal为待应用数据库提案dict，含path/status/before_sha256/old_text/new_text/diff。
@@ -170,7 +165,6 @@ def prepare_proposal_change(proposal: dict) -> dict[str, str]:#生成修改后�
         "after_content": updated,
     }
 
-
 def backup_proposal_source(proposal: dict) -> Path:#生成备份的文件
     # 输入：proposal为可通过状态、路径、版本和差异检查的数据库提案dict。
     # 返回：新备份文件的Path；实际在runtime/edit_backups写入原文件字节，同名备份不覆盖。
@@ -187,7 +181,6 @@ def backup_proposal_source(proposal: dict) -> Path:#生成备份的文件
         file.write(original_bytes)
 
     return backup_path
-
 
 def write_proposal_change(proposal: dict) -> Path:
     # 输入：proposal为已由上层确认流程取得的数据库提案dict；自身不取得用户确认。
@@ -225,3 +218,71 @@ def write_proposal_change(proposal: dict) -> Path:
     finally:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
+
+def inspect_proposal_content(
+    proposal: dict,
+    current: bytes,
+    backup: bytes | None = None,
+) -> str:
+    """根据原始指纹和备份，判断当前文件内容的状态。"""
+    before_hash = proposal.get("before_sha256")
+    if not before_hash:
+        return "unknown"
+
+    if sha256(current).hexdigest() == before_hash:
+        return "original"
+
+    if backup is None or sha256(backup).hexdigest() != before_hash:
+        return "unknown"
+
+    try:
+        source = backup.decode("utf-8")
+        old_text = proposal["old_text"]
+        new_text = proposal["new_text"]
+        diff = _build_edit_diff(proposal["path"], source, old_text, new_text)
+
+        if diff != proposal["diff"]:
+            return "unknown"
+
+        expected = source.replace(old_text, new_text, 1).encode("utf-8")
+    except (AgentError, KeyError, UnicodeError):
+        return "unknown"
+
+    if current == expected:
+        return "matches_proposal"
+
+    return "changed"
+
+
+
+def inspect_proposal_file(proposal: dict) -> str:
+    """只读核对目标文件，必要时用原始指纹查找备份并判断当前内容。"""
+    try:
+        target = resolve_confirmable_file(proposal.get("path"))
+        with target.open("rb") as file:
+            current = file.read(20_001)
+        if len(current) > 20_000:
+            return "unknown"
+
+        state = inspect_proposal_content(proposal, current)
+        if state == "original" or not proposal.get("before_sha256"):
+            return state
+
+        backup_dir = file_access.PROJECT_DIR / "runtime" / "edit_backups"
+        if backup_dir.resolve(strict=True) != backup_dir:
+            return "unknown"
+
+        for candidate in backup_dir.glob("*.before"):
+            try:
+                if candidate.resolve(strict=True) != candidate or not candidate.is_file():
+                    continue
+                with candidate.open("rb") as file:
+                    backup = file.read(20_001)
+            except (OSError, RuntimeError):
+                continue
+            if len(backup) <= 20_000 and sha256(backup).hexdigest() == proposal["before_sha256"]:
+                return inspect_proposal_content(proposal, current, backup)
+    except (AgentError, OSError, RuntimeError):
+        return "unknown"
+
+    return "unknown"

@@ -615,8 +615,14 @@ h1 span {
   outline: 2px solid #52745a;
   outline-offset: 2px;
 }
-.proposal-apply {
+.proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 12px;
+}
+.proposal-actions + .proposal-notice:empty {
+  margin: 0;
 }
 .proposal-apply:disabled {
   opacity: 0.65;
