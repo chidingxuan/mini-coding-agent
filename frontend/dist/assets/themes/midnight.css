@@ -1,0 +1,47 @@
+/* B · 深夜 + 薄荷（深色） */
+:root {
+  color-scheme: dark;
+  --paper: #0d0f12;
+  --surface: #14171b;
+  --surface-2: #181c21;
+  --surface-3: #1f242a;
+  --sidebar-bg: #101317;
+  --ink: #e8ecf1;
+  --ink-2: #b6bec8;
+  --ink-3: #8b949f;
+  --ink-4: #66707b;
+  --line: #232930;
+  --line-strong: #313943;
+  --accent: #3ddc97;
+  --accent-hover: #2ecf88;
+  --accent-soft: #10261f;
+  --accent-ring: rgba(61, 220, 151, 0.2);
+  --accent-ink: #04140e;
+  --mark-ink: #04140e;
+  --title-accent: #7bf0b8;
+  --focus-border: #3ddc97;
+  --disabled-ink: #566270;
+  --accent-line: #2b4a3d;
+  --accent-line-soft: #233b31;
+  --accent-dot: #3ddc97;
+  --accent-halo: rgba(61, 220, 151, 0.18);
+  --hunk-bg: #18222c;
+  --topbar-bg: rgba(13, 15, 18, 0.82);
+  --toast-bg: #e8ecf1;
+  --toast-ink: #0d0f12;
+  --backdrop: rgba(3, 5, 7, 0.6);
+  --scroll-thumb: #313943;
+  --glow: #171c22;
+  --shimmer: #2a3440;
+  --dot: #4fbf95;
+  --add-bg: #0e2418;
+  --add-ink: #6ee7a8;
+  --del-bg: #2a161a;
+  --del-ink: #fda4af;
+  --danger-ink: #fda4af;
+  --danger-bg: #2a161a;
+  --danger-line: #3b1f24;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-2: 0 10px 30px -16px rgba(0, 0, 0, 0.85);
+  --shadow-3: 0 30px 70px -30px rgba(0, 0, 0, 0.95);
+}

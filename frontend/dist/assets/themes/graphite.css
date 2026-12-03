@@ -1,0 +1,47 @@
+/* A · 石墨 + 靛蓝（浅色） */
+:root {
+  color-scheme: light;
+  --paper: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #fafbfd;
+  --surface-3: #eef1f6;
+  --sidebar-bg: #eff2f7;
+  --ink: #0f172a;
+  --ink-2: #3d4a5c;
+  --ink-3: #5a6879;
+  --ink-4: #8b98a8;
+  --line: #e4e9f0;
+  --line-strong: #ccd5e0;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #ecebff;
+  --accent-ring: rgba(79, 70, 229, 0.16);
+  --accent-ink: #ffffff;
+  --mark-ink: #ffffff;
+  --title-accent: #4f46e5;
+  --focus-border: #8b86f0;
+  --disabled-ink: #9aa6b5;
+  --accent-line: #c3caec;
+  --accent-line-soft: #dee3f7;
+  --accent-dot: #4f46e5;
+  --accent-halo: rgba(79, 70, 229, 0.14);
+  --hunk-bg: #eef0fb;
+  --topbar-bg: rgba(247, 248, 250, 0.82);
+  --toast-bg: #0f172a;
+  --toast-ink: #f8fafc;
+  --backdrop: rgba(15, 23, 42, 0.42);
+  --scroll-thumb: #ccd5e0;
+  --glow: #ffffff;
+  --shimmer: #cfd8ea;
+  --dot: #6d7bd8;
+  --add-bg: #e9f7ef;
+  --add-ink: #17603a;
+  --del-bg: #fdecef;
+  --del-ink: #9f1239;
+  --danger-ink: #b0263f;
+  --danger-bg: #fdf0f3;
+  --danger-line: #f6d7de;
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-2: 0 8px 28px -14px rgba(15, 23, 42, 0.3);
+  --shadow-3: 0 30px 70px -30px rgba(15, 23, 42, 0.45);
+}

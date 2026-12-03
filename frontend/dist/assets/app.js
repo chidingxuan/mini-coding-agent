@@ -106,6 +106,35 @@ function renderHistoryLists() {
   }
 }
 
+// 列表接口只给编号，这里用每个会话的第一条提问补出可读标题；失败就保留编号。
+let titlesHydrating = false;
+async function hydrateHistoryTitles() {
+  if (titlesHydrating) return;
+  const missing = savedConversationIds.filter((id) => !conversationTitles.has(id));
+  if (!missing.length) return;
+  titlesHydrating = true;
+  try {
+    await Promise.all(missing.map(async (id) => {
+      try {
+        const response = await fetch(`/conversations/${encodeURIComponent(id)}/messages`, { cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json();
+        const first = Array.isArray(data?.messages)
+          ? data.messages.find((row) => row && row.role === "user" && typeof row.content === "string")
+          : null;
+        const text = (first?.content || "").replace(/\s+/g, " ").trim();
+        if (!text) return;
+        conversationTitles.set(id, text.length > 24 ? `${text.slice(0, 24)}…` : text);
+      } catch {
+        // 标题补全失败不影响会话列表本身。
+      }
+    }));
+    renderHistoryLists();
+  } finally {
+    titlesHydrating = false;
+  }
+}
+
 async function refreshConversations() {
   const version = ++historyFetchVersion;
   historyNotices.forEach((notice) => { notice.textContent = "正在读取会话列表…"; });
@@ -119,6 +148,7 @@ async function refreshConversations() {
     if (version !== historyFetchVersion) return;
     savedConversationIds = [...new Set(data.conversations)];
     renderHistoryLists();
+    hydrateHistoryTitles();
     historyNotices.forEach((notice) => {
       notice.textContent = savedConversationIds.length ? "" : "还没有已保存的会话，完成一次问答后会出现在这里。";
     });
@@ -198,8 +228,64 @@ async function switchConversation(id, initial = false, discardDraft = false) {
 }
 
 // 只创建文本节点和代码块，不把模型或用户的输出当作 HTML 执行。
+const DIFF_LANGS = new Set(["diff", "patch", "udiff"]);
+const LANG_LABELS = {
+  py: "python", python: "python", js: "javascript", javascript: "javascript",
+  ts: "typescript", json: "json", bash: "bash", sh: "shell", sql: "sql",
+  html: "html", css: "css", md: "markdown", yaml: "yaml", toml: "toml",
+};
+
+// 差异文本按行着色，每行仍是纯文本节点，不解析HTML。
+function decorateDiff(code, text) {
+  for (const line of text.replace(/\n$/, "").split("\n")) {
+    const span = document.createElement("span");
+    let kind = "diff-context";
+    if (line.startsWith("+++") || line.startsWith("---")) kind = "diff-file";
+    else if (line.startsWith("@@")) kind = "diff-hunk";
+    else if (/^(diff --git|index |new file mode|deleted file mode)/.test(line)) kind = "diff-meta";
+    else if (line.startsWith("+")) kind = "diff-add";
+    else if (line.startsWith("-")) kind = "diff-del";
+    span.className = "diff-line " + kind;
+    span.textContent = line || " ";
+    code.append(span);
+  }
+}
+
+// 代码块带语言标签与一键复制；内容只作为文本写入。
+function buildCodeBlock(language, text) {
+  const block = document.createElement("div");
+  block.className = "code-block";
+  const head = document.createElement("div");
+  head.className = "code-head";
+  const label = document.createElement("span");
+  label.className = "code-lang";
+  label.textContent = LANG_LABELS[language] || language || "text";
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "code-copy";
+  copy.textContent = "复制";
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      copy.textContent = "已复制";
+      showToast("代码已复制");
+    } catch {
+      showToast("无法访问剪贴板，请手动选择复制");
+    }
+    setTimeout(() => { copy.textContent = "复制"; }, 1600);
+  });
+  head.append(label, copy);
+  const pre = document.createElement("pre");
+  const code = document.createElement("code");
+  if (DIFF_LANGS.has(language)) decorateDiff(code, text);
+  else code.textContent = text;
+  pre.append(code);
+  block.append(head, pre);
+  return block;
+}
+
 function renderText(container, text) {
-  const pattern = /```[^\n`]*\n([\s\S]*?)```/g;
+  const pattern = /```([^\n`]*)\n([\s\S]*?)```/g;
   let cursor = 0;
   for (const match of text.matchAll(pattern)) {
     if (match.index > cursor) {
@@ -207,11 +293,7 @@ function renderText(container, text) {
       paragraph.textContent = text.slice(cursor, match.index);
       container.append(paragraph);
     }
-    const pre = document.createElement("pre");
-    const code = document.createElement("code");
-    code.textContent = match[1];
-    pre.append(code);
-    container.append(pre);
+    container.append(buildCodeBlock(match[1].trim().toLowerCase(), match[2]));
     cursor = match.index + match[0].length;
   }
   if (cursor < text.length) {
@@ -302,7 +384,7 @@ function renderProposals(container, proposals) {
     pre.tabIndex = 0;
     pre.setAttribute("aria-label", "修改差异，可横向滚动查看");
     const code = document.createElement("code");
-    code.textContent = proposal.diff;
+    decorateDiff(code, proposal.diff);
     pre.append(code);
     card.append(title, path, notice, pre);
     const actions = document.createElement("div");

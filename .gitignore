@@ -12,3 +12,6 @@ runtime/
 
 # 个人研究Notebook：仅本地保留，不上传GitHub。
 /backend/ceshi.ipynb
+
+# 前端改版时的截图与调试页，仅本地保留
+/.preview/
